@@ -2,7 +2,7 @@ package com.example.omz.client;
 
 import com.example.omz.OmzMod;
 import com.example.omz.anim.OmzModel;
-import com.example.omz.entity.UrbanFighterEntity;
+import com.example.omz.entity.OmzFighterEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -21,43 +21,54 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * Draws a CPU-skinned mesh. The model is loaded once from
- * assets/omz/models/entity/urban_character.omzmodel and shared by all entities of this type.
+ * Draws a CPU-skinned mesh. Each renderer instance (one per entity type) loads its own
+ * .omzmodel from assets/omz/models/entity/ and shares it between all entities of that type.
  *
  * Because Minecraft's entity render types work with quads, every triangle is emitted as a
  * degenerate quad (v0, v1, v2, v2).
  */
-public class UrbanFighterRenderer extends EntityRenderer<UrbanFighterEntity> {
+public class OmzFighterRenderer<T extends OmzFighterEntity> extends EntityRenderer<T> {
 
-    public static final ResourceLocation TEXTURE =
-            new ResourceLocation(OmzMod.MODID, "textures/entity/urban_character.png");
-    private static final ResourceLocation MODEL_FILE =
-            new ResourceLocation(OmzMod.MODID, "models/entity/urban_character.omzmodel");
+    private final ResourceLocation texture;
+    private final ResourceLocation modelFile;
 
-    /** Visual scale: the model is 1.66 m tall; 1.0 keeps it at ~1.66 blocks (about Steve's height). */
-    private static final float SCALE = 1.0F;
+    /** The model is ~1.66 m tall at scale 1.0; the real size comes from OmzFighterEntity.SCALE. */
+    private static final float SCALE = OmzFighterEntity.SCALE;
 
-    private static OmzModel model;
-    private static boolean loadFailed;
+    /** Bumped on resource reload (F3+T) so every renderer re-reads its model. */
+    private static int reloadGeneration = 0;
 
-    // Scratch buffers (the render thread is single-threaded, so sharing is fine).
-    private static float[] pose, tmpPose, skinMat, outPos, outNrm;
+    private OmzModel model;
+    private boolean loadFailed;
+    private int loadedGeneration = -1;
 
-    public UrbanFighterRenderer(EntityRendererProvider.Context context) {
+    // Scratch buffers (the render thread is single-threaded; one set per renderer instance).
+    private float[] pose, tmpPose, skinMat, outPos, outNrm;
+
+    /**
+     * @param texture   e.g. new ResourceLocation(MODID, "textures/entity/christal.png")
+     * @param modelFile e.g. new ResourceLocation(MODID, "models/entity/christal.omzmodel")
+     */
+    public OmzFighterRenderer(EntityRendererProvider.Context context, ResourceLocation texture, ResourceLocation modelFile) {
         super(context);
-        this.shadowRadius = 0.4F;
+        this.shadowRadius = 0.4F * OmzFighterEntity.SCALE;
+        this.texture = texture;
+        this.modelFile = modelFile;
     }
 
-    /** Called on resource reload (F3+T) so the model is re-read. */
     public static void invalidate() {
-        model = null;
-        loadFailed = false;
+        reloadGeneration++;
     }
 
-    private static OmzModel getModel() {
+    private OmzModel getModel() {
+        if (loadedGeneration != reloadGeneration) {
+            loadedGeneration = reloadGeneration;
+            model = null;
+            loadFailed = false;
+        }
         if (model == null && !loadFailed) {
             try (InputStream in = Minecraft.getInstance().getResourceManager()
-                    .getResource(MODEL_FILE).orElseThrow().open()) {
+                    .getResource(modelFile).orElseThrow().open()) {
                 OmzModel m = OmzModel.load(in);
                 pose = new float[m.poseSize()];
                 tmpPose = new float[m.poseSize()];
@@ -67,19 +78,19 @@ public class UrbanFighterRenderer extends EntityRenderer<UrbanFighterEntity> {
                 model = m;
             } catch (IOException | RuntimeException e) {
                 loadFailed = true;
-                OmzMod.LOGGER.error("Could not load {}", MODEL_FILE, e);
+                OmzMod.LOGGER.error("Could not load {}", modelFile, e);
             }
         }
         return model;
     }
 
     @Override
-    public ResourceLocation getTextureLocation(UrbanFighterEntity entity) {
-        return TEXTURE;
+    public ResourceLocation getTextureLocation(T entity) {
+        return texture;
     }
 
     @Override
-    public void render(UrbanFighterEntity entity, float entityYaw, float partialTick,
+    public void render(T entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
         OmzModel m = getModel();
         if (m != null) {
@@ -104,7 +115,7 @@ public class UrbanFighterRenderer extends EntityRenderer<UrbanFighterEntity> {
             Matrix4f mat = last.pose();
             Matrix3f nmat = last.normal();
             int overlay = LivingEntityRenderer.getOverlayCoords(entity, 0.0F);
-            VertexConsumer vc = buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
+            VertexConsumer vc = buffer.getBuffer(RenderType.entityCutoutNoCull(texture));
 
             final int[] idx = m.indices;
             final float[] uv = m.uv;
@@ -120,7 +131,7 @@ public class UrbanFighterRenderer extends EntityRenderer<UrbanFighterEntity> {
         super.render(entity, entityYaw, partialTick, poseStack, buffer, packedLight);   // name tag
     }
 
-    private static void put(VertexConsumer vc, Matrix4f mat, Matrix3f nmat, int v,
+    private void put(VertexConsumer vc, Matrix4f mat, Matrix3f nmat, int v,
                             float[] uv, int overlay, int light) {
         vc.vertex(mat, outPos[v * 3], outPos[v * 3 + 1], outPos[v * 3 + 2])
           .color(255, 255, 255, 255)

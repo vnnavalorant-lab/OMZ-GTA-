@@ -1,6 +1,6 @@
-# Urban Fighter (modelo OMZ) para Forge 1.20.1
+# Personagens OMZ (Urban Fighter, Christal, Roxy, Lily) para Forge 1.20.1
 
-Entidade hostil que usa o modelo Meshy/Mixamo do `OMZ.zip`, com rig e animações
+Entidades hostis que usam os modelos Meshy/Mixamo do `OMZ.zip` (`urban_fighter`) do `Christal.zip` (`christal`), do `Roxy.zip` (`roxy`) e do `Lily.zip` (`lily`), com rig e animações
 **Idle, Walk, Run e Attack** (soco em combo).
 
 ## Por que não é um .fbx / GeckoLib?
@@ -22,7 +22,17 @@ O workflow nunca foi executado (sem acesso à rede aqui); se falhar, mande o log
 3. Se o seu mod já tem classe principal, **não copie** `OmzMod.java`. Só adicione no construtor:
    `ModEntities.ENTITIES.register(modEventBus);` e aponte `OmzMod.MODID` / `OmzMod.LOGGER` do renderer
    para os seus.
-4. Rode o jogo e use `/summon <modid>:urban_fighter`.
+4. Pegue os ovos de spawn na aba *Ovos de spawn* do criativo, ou use `/summon <modid>:urban_fighter`, `:christal`, `:roxy` ou `:lily` (ex.: `/summon omz:roxy`).
+
+## Adicionar mais um personagem
+1. `python3 tools/convert.py novo.fbx saida/ --tex novo.png` e copie para `assets/<modid>/models/entity/<nome>.omzmodel` e `textures/entity/<nome>.png`.
+2. Crie `<Nome>Entity extends OmzFighterEntity` (só o construtor).
+3. Registre em `ModEntities` (tipo + atributos) e em `ClientModEvents` (renderer com textura e modelo). Use `ChristalEntity` como molde.
+4. Adicione a linha no `lang`.
+
+## Ovos de spawn
+Um por personagem (`ModItems`), com cores tiradas das texturas: Urban Fighter azul/branco, Christal azul-aço/marrom, Roxy vermelho/pele, Lily rosa/rosa claro.
+Se o seu mod já tem classe principal, registre também `ModItems.ITEMS.register(modEventBus);`.
 
 ## Animações (nomes vêm do FBX)
 | Uso      | Clip no arquivo   | Duração |
@@ -36,7 +46,7 @@ O dano é aplicado nos ticks 12 e 27 do ataque, quando os punhos acertam (`HIT_T
 `UrbanFighterEntity`). A velocidade de walk/run acompanha a velocidade real da entidade.
 
 ## Ajustes comuns
-- Tamanho visual: `SCALE` em `UrbanFighterRenderer`. Hitbox: `.sized(0.6F, 1.7F)` em `ModEntities`.
+- Tamanho: `SCALE` (hoje 1.5) em `OmzFighterEntity`. Ele controla o modelo, a hitbox (0,9 x 2,55), o alcance dos socos e a velocidade das animações.
 - Dano, vida e velocidade: `createAttributes()` na entidade.
 - Textura: reduzida de 4096² para 1024² (`--tex-size` no conversor). Os mapas normal/metallic/roughness
   não são usados pelo Minecraft vanilla.
