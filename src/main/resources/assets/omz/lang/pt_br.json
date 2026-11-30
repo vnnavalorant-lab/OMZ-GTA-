@@ -1,9 +1,9 @@
 {
-  "entity.omz.urban_fighter": "Lutador Urbano",
+  "entity.omz.omz": "Omz",
   "entity.omz.christal": "Christal",
   "entity.omz.roxy": "Roxy",
   "entity.omz.lily": "Lily",
-  "item.omz.urban_fighter_spawn_egg": "Ovo de Spawn: Lutador Urbano",
+  "item.omz.omz_spawn_egg": "Ovo de Spawn: Omz",
   "item.omz.christal_spawn_egg": "Ovo de Spawn: Christal",
   "item.omz.roxy_spawn_egg": "Ovo de Spawn: Roxy",
   "item.omz.lily_spawn_egg": "Ovo de Spawn: Lily"

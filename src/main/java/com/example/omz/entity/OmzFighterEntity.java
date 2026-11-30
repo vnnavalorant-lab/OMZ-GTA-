@@ -18,7 +18,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
 /**
- * Base class for hostile mobs that use a converted Mixamo/Meshy model (see UrbanFighterEntity, ChristalEntity).
+ * Base class for hostile mobs that use a converted Mixamo/Meshy model (see OmzEntity, ChristalEntity).
  *
  * Animations (names come from the FBX takes):
  *   Idle_3          -> idle

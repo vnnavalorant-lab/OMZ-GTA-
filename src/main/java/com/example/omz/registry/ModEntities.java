@@ -5,7 +5,7 @@ import com.example.omz.entity.ChristalEntity;
 import com.example.omz.entity.LilyEntity;
 import com.example.omz.entity.OmzFighterEntity;
 import com.example.omz.entity.RoxyEntity;
-import com.example.omz.entity.UrbanFighterEntity;
+import com.example.omz.entity.OmzEntity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -19,7 +19,7 @@ public class ModEntities {
     public static final DeferredRegister<EntityType<?>> ENTITIES =
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, OmzMod.MODID);
 
-    public static final RegistryObject<EntityType<UrbanFighterEntity>> URBAN_FIGHTER = fighter("urban_fighter", UrbanFighterEntity::new);
+    public static final RegistryObject<EntityType<OmzEntity>> OMZ = fighter("omz", OmzEntity::new);
     public static final RegistryObject<EntityType<ChristalEntity>> CHRISTAL = fighter("christal", ChristalEntity::new);
     public static final RegistryObject<EntityType<RoxyEntity>> ROXY = fighter("roxy", RoxyEntity::new);
     public static final RegistryObject<EntityType<LilyEntity>> LILY = fighter("lily", LilyEntity::new);
@@ -35,7 +35,7 @@ public class ModEntities {
     public static class Events {
         @SubscribeEvent
         public static void attributes(EntityAttributeCreationEvent event) {
-            event.put(URBAN_FIGHTER.get(), OmzFighterEntity.createAttributes().build());
+            event.put(OMZ.get(), OmzFighterEntity.createAttributes().build());
             event.put(CHRISTAL.get(), OmzFighterEntity.createAttributes().build());
             event.put(ROXY.get(), OmzFighterEntity.createAttributes().build());
             event.put(LILY.get(), OmzFighterEntity.createAttributes().build());

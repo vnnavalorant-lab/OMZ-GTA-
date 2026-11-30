@@ -15,9 +15,9 @@ public class ClientModEvents {
 
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerEntityRenderer(ModEntities.URBAN_FIGHTER.get(), ctx -> new OmzFighterRenderer<>(ctx,
-                new ResourceLocation(OmzMod.MODID, "textures/entity/urban_character.png"),
-                new ResourceLocation(OmzMod.MODID, "models/entity/urban_character.omzmodel")));
+        event.registerEntityRenderer(ModEntities.OMZ.get(), ctx -> new OmzFighterRenderer<>(ctx,
+                new ResourceLocation(OmzMod.MODID, "textures/entity/omz.png"),
+                new ResourceLocation(OmzMod.MODID, "models/entity/omz.omzmodel")));
         event.registerEntityRenderer(ModEntities.CHRISTAL.get(), ctx -> new OmzFighterRenderer<>(ctx,
                 new ResourceLocation(OmzMod.MODID, "textures/entity/christal.png"),
                 new ResourceLocation(OmzMod.MODID, "models/entity/christal.omzmodel")));

@@ -15,8 +15,8 @@ public class ModItems {
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, OmzMod.MODID);
 
     // egg colours (background, spots) taken from each character's texture
-    public static final RegistryObject<Item> URBAN_FIGHTER_SPAWN_EGG = ITEMS.register("urban_fighter_spawn_egg",
-            () -> new ForgeSpawnEggItem(ModEntities.URBAN_FIGHTER, 0x0878A6, 0xF0F0F0, new Item.Properties()));
+    public static final RegistryObject<Item> OMZ_SPAWN_EGG = ITEMS.register("omz_spawn_egg",
+            () -> new ForgeSpawnEggItem(ModEntities.OMZ, 0x0878A6, 0xF0F0F0, new Item.Properties()));
     public static final RegistryObject<Item> CHRISTAL_SPAWN_EGG = ITEMS.register("christal_spawn_egg",
             () -> new ForgeSpawnEggItem(ModEntities.CHRISTAL, 0x6B93AF, 0x9A6848, new Item.Properties()));
     public static final RegistryObject<Item> ROXY_SPAWN_EGG = ITEMS.register("roxy_spawn_egg",
@@ -29,7 +29,7 @@ public class ModItems {
         @SubscribeEvent
         public static void addToCreativeTabs(BuildCreativeModeTabContentsEvent event) {
             if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
-                event.accept(URBAN_FIGHTER_SPAWN_EGG);
+                event.accept(OMZ_SPAWN_EGG);
                 event.accept(CHRISTAL_SPAWN_EGG);
                 event.accept(ROXY_SPAWN_EGG);
                 event.accept(LILY_SPAWN_EGG);

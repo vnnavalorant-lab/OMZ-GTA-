@@ -55,7 +55,42 @@ def load(fbx):
 def props70(node):
     return {p.props[0]: list(p.props[4:]) for p in find(node, 'Properties70')[0].children}
 
-def convert(fbx, outdir, tex=None, tex_size=1024, fps=30):
+UV_WEIGHT = float(os.environ.get("OMZ_UV_WEIGHT", 24.0))
+
+def decimate(verts, indices, target_tris, max_error=1.0, passes=12):
+    """Quadric edge-collapse (meshoptimizer) keeping UVs/normals as part of the error metric.
+    Only removes vertices (never creates new ones), so skin weights stay valid per kept vertex.
+    Runs several passes because seams/borders can make a single pass stall above the target."""
+    import ctypes
+    from meshoptimizer._loader import lib      # pip install meshoptimizer
+    # The Python wrapper doesn't declare argtypes for this function, so declare them here.
+    f = lib.meshopt_simplifyWithAttributes
+    P = ctypes.c_void_p; Z = ctypes.c_size_t
+    f.argtypes = [P, P, Z, P, Z, Z, P, Z, P, Z, P, Z, ctypes.c_float, ctypes.c_uint, ctypes.POINTER(ctypes.c_float)]
+    f.restype = Z
+    opts = int(os.environ.get("OMZ_SIMPLIFY_OPTIONS", 0))   # meshopt option flags (8 = Prune: do NOT use, it deletes whole mesh here)
+    w = np.array([0.5, 0.5, 0.5, UV_WEIGHT, UV_WEIGHT], dtype=np.float32)
+    start = len(indices) // 3
+    err = ctypes.c_float(0.0)
+    for it in range(passes):
+        pos = np.ascontiguousarray([v[0] for v in verts], dtype=np.float32)
+        attrs = np.ascontiguousarray([list(v[1]) + list(v[2]) for v in verts], dtype=np.float32)   # normal(3) + uv(2)
+        idx = np.ascontiguousarray(indices, dtype=np.uint32)
+        dst = np.zeros(len(idx), dtype=np.uint32)
+        n = f(dst.ctypes.data, idx.ctypes.data, len(idx), pos.ctypes.data, len(pos), pos.strides[0],
+              attrs.ctypes.data, attrs.strides[0], w.ctypes.data, len(w), None, target_tris * 3,
+              max_error, opts, ctypes.byref(err))
+        dst = dst[:n]
+        used = np.unique(dst)
+        remap = np.full(len(verts), -1, dtype=np.int64); remap[used] = np.arange(len(used))
+        verts = [verts[i] for i in used]
+        done = n // 3 <= target_tris * 1.02 or n >= len(idx) * 0.995
+        indices = remap[dst].tolist()
+        if done: break
+    print(f"decimated: {start} -> {len(indices)//3} triangles, {len(verts)} vertices ({it+1} pass(es), last error {err.value:.5f})")
+    return verts, indices
+
+def convert(fbx, outdir, tex=None, tex_size=1024, fps=30, name='omz', target_tris=0, max_error=1.0):
     r, obj, by, models, conns = load(fbx)
     parent = {a: b for t, a, b, _ in conns if t == 'OO' and a in models and b in models}
     # ---- skeleton: only bones that have a skin cluster
@@ -237,6 +272,8 @@ def convert(fbx, outdir, tex=None, tex_size=1024, fps=30):
     print("unique vertices:", len(verts), " triangles:", len(indices)//3)
     unweighted = sum(1 for v in verts if v[3][0][0] == 0)
     print("vertices without weights:", unweighted)
+    if target_tris and len(indices)//3 > target_tris:
+        verts, indices = decimate(verts, indices, target_tris, max_error)
 
     # ---- write binary (little endian)
     os.makedirs(outdir, exist_ok=True)
@@ -256,7 +293,7 @@ def convert(fbx, outdir, tex=None, tex_size=1024, fps=30):
     for sname, frames in anims:
         out += wstr(sname); out += struct.pack('<fi', float(fps), frames.shape[0])
         out += frames.astype('<f4').tobytes()
-    path = os.path.join(outdir, 'urban_character.omzmodel')
+    path = os.path.join(outdir, name + '.omzmodel')
     open(path, 'wb').write(out)
     print("wrote", path, len(out)//1024, "KB")
 
@@ -264,7 +301,7 @@ def convert(fbx, outdir, tex=None, tex_size=1024, fps=30):
         from PIL import Image
         Image.MAX_IMAGE_PIXELS = None
         im = Image.open(tex).convert('RGBA').resize((tex_size, tex_size), Image.LANCZOS)
-        tp = os.path.join(outdir, 'urban_character.png'); im.save(tp, optimize=True)
+        tp = os.path.join(outdir, name + '.png'); im.save(tp, optimize=True)
         print("wrote", tp, os.path.getsize(tp)//1024, "KB")
     return dict(names=names, par=par, invbind=invbind, verts=verts, indices=indices, anims=anims)
 
@@ -272,5 +309,8 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('fbx'); ap.add_argument('out')
     ap.add_argument('--tex'); ap.add_argument('--tex-size', type=int, default=1024)
+    ap.add_argument('--name', default='omz', help='output file base name')
+    ap.add_argument('--target-tris', type=int, default=0, help='decimate to about this many triangles (0 = keep all)')
+    ap.add_argument('--max-error', type=float, default=1.0, help='decimation error cap (relative to model size); lower = safer, may stop above target')
     a = ap.parse_args()
-    convert(a.fbx, a.out, a.tex, a.tex_size)
+    convert(a.fbx, a.out, a.tex, a.tex_size, name=a.name, target_tris=a.target_tris, max_error=a.max_error)
