@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 OMZ FBX -> .omzmodel converter (skinned mesh + baked skeletal animations).
-Usage: python3 convert.py <animated.fbx> <out_dir> [--tex <png>] [--tex-size 1024]
+Usage: python3 convert.py <animated.fbx> <out_dir> [--tex <png>] [--name <n>] [--tex-size N] [--target-tris N]
+(by default the full mesh and the original texture resolution are kept)
 """
 import sys, struct, os, argparse
 import numpy as np
@@ -90,7 +91,7 @@ def decimate(verts, indices, target_tris, max_error=1.0, passes=12):
     print(f"decimated: {start} -> {len(indices)//3} triangles, {len(verts)} vertices ({it+1} pass(es), last error {err.value:.5f})")
     return verts, indices
 
-def convert(fbx, outdir, tex=None, tex_size=1024, fps=30, name='omz', target_tris=0, max_error=1.0):
+def convert(fbx, outdir, tex=None, tex_size=0, fps=30, name='omz', target_tris=0, max_error=1.0):
     r, obj, by, models, conns = load(fbx)
     parent = {a: b for t, a, b, _ in conns if t == 'OO' and a in models and b in models}
     # ---- skeleton: only bones that have a skin cluster
@@ -299,16 +300,27 @@ def convert(fbx, outdir, tex=None, tex_size=1024, fps=30, name='omz', target_tri
 
     if tex:
         from PIL import Image
+        import shutil
         Image.MAX_IMAGE_PIXELS = None
-        im = Image.open(tex).convert('RGBA').resize((tex_size, tex_size), Image.LANCZOS)
-        tp = os.path.join(outdir, name + '.png'); im.save(tp, optimize=True)
-        print("wrote", tp, os.path.getsize(tp)//1024, "KB")
+        tp = os.path.join(outdir, name + '.png')
+        im = Image.open(tex)
+        if not tex_size:
+            # keep the original texture untouched (full resolution, lossless)
+            if im.format == 'PNG' and im.mode == 'RGBA':
+                shutil.copyfile(tex, tp)
+            else:
+                im.convert('RGBA').save(tp, optimize=True)
+            print("wrote", tp, im.size, os.path.getsize(tp)//1024, "KB (original resolution)")
+        else:
+            im = im.convert('RGBA').resize((tex_size, tex_size), Image.LANCZOS)
+            im.save(tp, optimize=True)
+            print("wrote", tp, os.path.getsize(tp)//1024, "KB")
     return dict(names=names, par=par, invbind=invbind, verts=verts, indices=indices, anims=anims)
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('fbx'); ap.add_argument('out')
-    ap.add_argument('--tex'); ap.add_argument('--tex-size', type=int, default=1024)
+    ap.add_argument('--tex'); ap.add_argument('--tex-size', type=int, default=0, help='resize texture to NxN (0 = keep original resolution)')
     ap.add_argument('--name', default='omz', help='output file base name')
     ap.add_argument('--target-tris', type=int, default=0, help='decimate to about this many triangles (0 = keep all)')
     ap.add_argument('--max-error', type=float, default=1.0, help='decimation error cap (relative to model size); lower = safer, may stop above target')

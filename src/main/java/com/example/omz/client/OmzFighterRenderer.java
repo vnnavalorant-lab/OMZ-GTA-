@@ -16,6 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,6 +45,9 @@ public class OmzFighterRenderer<T extends OmzFighterEntity> extends EntityRender
 
     // Scratch buffers (the render thread is single-threaded; one set per renderer instance).
     private float[] pose, tmpPose, skinMat, outPos, outNrm;
+    /** Skinned vertices after the pose-stack transform (each unique vertex is transformed once, not once per emitted corner). */
+    private float[] tPos, tNrm;
+    private final Vector3f tmp = new Vector3f();
 
     /**
      * @param texture   e.g. new ResourceLocation(MODID, "textures/entity/christal.png")
@@ -75,6 +79,8 @@ public class OmzFighterRenderer<T extends OmzFighterEntity> extends EntityRender
                 skinMat = new float[m.boneCount * 12];
                 outPos = new float[m.vertexCount * 3];
                 outNrm = new float[m.vertexCount * 3];
+                tPos = new float[m.vertexCount * 3];
+                tNrm = new float[m.vertexCount * 3];
                 model = m;
             } catch (IOException | RuntimeException e) {
                 loadFailed = true;
@@ -117,28 +123,37 @@ public class OmzFighterRenderer<T extends OmzFighterEntity> extends EntityRender
             int overlay = LivingEntityRenderer.getOverlayCoords(entity, 0.0F);
             VertexConsumer vc = buffer.getBuffer(RenderType.entityCutoutNoCull(texture));
 
+            // Transform every unique vertex once (the full-detail meshes have ~160k-200k of them,
+            // while the draw loop below emits ~1M corners).
+            final int vc0 = m.vertexCount;
+            for (int v = 0; v < vc0; v++) {
+                mat.transformPosition(outPos[v * 3], outPos[v * 3 + 1], outPos[v * 3 + 2], tmp);
+                tPos[v * 3] = tmp.x; tPos[v * 3 + 1] = tmp.y; tPos[v * 3 + 2] = tmp.z;
+                nmat.transform(outNrm[v * 3], outNrm[v * 3 + 1], outNrm[v * 3 + 2], tmp);
+                tNrm[v * 3] = tmp.x; tNrm[v * 3 + 1] = tmp.y; tNrm[v * 3 + 2] = tmp.z;
+            }
+
             final int[] idx = m.indices;
             final float[] uv = m.uv;
             for (int i = 0; i < idx.length; i += 3) {
                 int a = idx[i], b = idx[i + 1], c = idx[i + 2];
-                put(vc, mat, nmat, a, uv, overlay, packedLight);
-                put(vc, mat, nmat, b, uv, overlay, packedLight);
-                put(vc, mat, nmat, c, uv, overlay, packedLight);
-                put(vc, mat, nmat, c, uv, overlay, packedLight);   // degenerate 4th vertex -> quad
+                put(vc, a, uv, overlay, packedLight);
+                put(vc, b, uv, overlay, packedLight);
+                put(vc, c, uv, overlay, packedLight);
+                put(vc, c, uv, overlay, packedLight);   // degenerate 4th vertex -> quad
             }
             poseStack.popPose();
         }
         super.render(entity, entityYaw, partialTick, poseStack, buffer, packedLight);   // name tag
     }
 
-    private void put(VertexConsumer vc, Matrix4f mat, Matrix3f nmat, int v,
-                            float[] uv, int overlay, int light) {
-        vc.vertex(mat, outPos[v * 3], outPos[v * 3 + 1], outPos[v * 3 + 2])
+    private void put(VertexConsumer vc, int v, float[] uv, int overlay, int light) {
+        vc.vertex(tPos[v * 3], tPos[v * 3 + 1], tPos[v * 3 + 2])
           .color(255, 255, 255, 255)
           .uv(uv[v * 2], uv[v * 2 + 1])
           .overlayCoords(overlay)
           .uv2(light)
-          .normal(nmat, outNrm[v * 3], outNrm[v * 3 + 1], outNrm[v * 3 + 2])
+          .normal(tNrm[v * 3], tNrm[v * 3 + 1], tNrm[v * 3 + 2])
           .endVertex();
     }
 }
