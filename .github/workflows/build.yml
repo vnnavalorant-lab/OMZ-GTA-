@@ -15,24 +15,15 @@ jobs:
           distribution: temurin
           java-version: '17' # use '21' para Minecraft 1.20.5 ou mais novo
 
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
       - name: Compilar
-        shell: bash
-        run: |
-          WRAPPER=$(find . -type f -name gradlew | head -n 1)
-          if [ -z "$WRAPPER" ]; then
-            echo "::error::Nenhum gradlew no repositorio. Envie os arquivos do projeto extraidos, nao o .zip."
-            find . -maxdepth 3 -not -path './.git*'
-            exit 1
-          fi
-          cd "$(dirname "$WRAPPER")"
-          echo "Projeto encontrado em: $(pwd)"
-          chmod +x gradlew
-          ./gradlew build --stacktrace
-          echo "Arquivos .jar gerados:"
-          find . -path '*/build/libs/*.jar'
+        run: gradle build --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: mod-jar
-          path: '**/build/libs/*.jar'
+          path: build/libs/*.jar
           if-no-files-found: error
