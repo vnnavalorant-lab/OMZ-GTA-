@@ -16,7 +16,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -45,9 +44,8 @@ public class OmzFighterRenderer<T extends OmzFighterEntity> extends EntityRender
 
     // Scratch buffers (the render thread is single-threaded; one set per renderer instance).
     private float[] pose, tmpPose, skinMat, outPos, outNrm;
-    /** Skinned vertices after the pose-stack transform (each unique vertex is transformed once, not once per emitted corner). */
-    private float[] tPos, tNrm;
-    private final Vector3f tmp = new Vector3f();
+    /** Pose-stack transforms in the row-major layout OmzModel.skin expects. */
+    private final float[] xf = new float[12], nxf = new float[9];
 
     /**
      * @param texture   e.g. new ResourceLocation(MODID, "textures/entity/christal.png")
@@ -79,8 +77,6 @@ public class OmzFighterRenderer<T extends OmzFighterEntity> extends EntityRender
                 skinMat = new float[m.boneCount * 12];
                 outPos = new float[m.vertexCount * 3];
                 outNrm = new float[m.vertexCount * 3];
-                tPos = new float[m.vertexCount * 3];
-                tNrm = new float[m.vertexCount * 3];
                 model = m;
             } catch (IOException | RuntimeException e) {
                 loadFailed = true;
@@ -101,7 +97,6 @@ public class OmzFighterRenderer<T extends OmzFighterEntity> extends EntityRender
         OmzModel m = getModel();
         if (m != null) {
             entity.animator.buildPose(m, partialTick, pose, tmpPose);
-            m.skin(pose, skinMat, outPos, outNrm);
 
             poseStack.pushPose();
 
@@ -123,15 +118,14 @@ public class OmzFighterRenderer<T extends OmzFighterEntity> extends EntityRender
             int overlay = LivingEntityRenderer.getOverlayCoords(entity, 0.0F);
             VertexConsumer vc = buffer.getBuffer(RenderType.entityCutoutNoCull(texture));
 
-            // Transform every unique vertex once (the full-detail meshes have ~160k-200k of them,
-            // while the draw loop below emits ~1M corners).
-            final int vc0 = m.vertexCount;
-            for (int v = 0; v < vc0; v++) {
-                mat.transformPosition(outPos[v * 3], outPos[v * 3 + 1], outPos[v * 3 + 2], tmp);
-                tPos[v * 3] = tmp.x; tPos[v * 3 + 1] = tmp.y; tPos[v * 3 + 2] = tmp.z;
-                nmat.transform(outNrm[v * 3], outNrm[v * 3 + 1], outNrm[v * 3 + 2], tmp);
-                tNrm[v * 3] = tmp.x; tNrm[v * 3 + 1] = tmp.y; tNrm[v * 3 + 2] = tmp.z;
-            }
+            xf[0] = mat.m00(); xf[1] = mat.m10(); xf[2] = mat.m20(); xf[3] = mat.m30();
+            xf[4] = mat.m01(); xf[5] = mat.m11(); xf[6] = mat.m21(); xf[7] = mat.m31();
+            xf[8] = mat.m02(); xf[9] = mat.m12(); xf[10] = mat.m22(); xf[11] = mat.m32();
+            nxf[0] = nmat.m00(); nxf[1] = nmat.m10(); nxf[2] = nmat.m20();
+            nxf[3] = nmat.m01(); nxf[4] = nmat.m11(); nxf[5] = nmat.m21();
+            nxf[6] = nmat.m02(); nxf[7] = nmat.m12(); nxf[8] = nmat.m22();
+            // Skinning + pose-stack transform in a single multi-threaded pass over the unique vertices.
+            m.skin(pose, skinMat, outPos, outNrm, xf, nxf);
 
             final int[] idx = m.indices;
             final float[] uv = m.uv;
@@ -148,12 +142,12 @@ public class OmzFighterRenderer<T extends OmzFighterEntity> extends EntityRender
     }
 
     private void put(VertexConsumer vc, int v, float[] uv, int overlay, int light) {
-        vc.vertex(tPos[v * 3], tPos[v * 3 + 1], tPos[v * 3 + 2])
+        vc.vertex(outPos[v * 3], outPos[v * 3 + 1], outPos[v * 3 + 2])
           .color(255, 255, 255, 255)
           .uv(uv[v * 2], uv[v * 2 + 1])
           .overlayCoords(overlay)
           .uv2(light)
-          .normal(tNrm[v * 3], tNrm[v * 3 + 1], tNrm[v * 3 + 2])
+          .normal(outNrm[v * 3], outNrm[v * 3 + 1], outNrm[v * 3 + 2])
           .endVertex();
     }
 }

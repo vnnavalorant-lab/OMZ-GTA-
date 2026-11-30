@@ -7,6 +7,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 /**
  * Skinned mesh + baked skeletal animations loaded from a ".omzmodel" file
@@ -172,6 +173,20 @@ public final class OmzModel {
      * {@code skinMat} is scratch space of boneCount*12 floats (3x4 row-major per bone).
      */
     public void skin(float[] pose, float[] skinMat, float[] outPos, float[] outNrm) {
+        skin(pose, skinMat, outPos, outNrm, null, null);
+    }
+
+    /** Vertices per parallel task. */
+    private static final int CHUNK = 8192;
+
+    /**
+     * Same as above, but also applies a final transform in the same pass and splits the vertices
+     * across CPU cores.
+     *
+     * @param xf  3x4 row-major affine transform for positions, or null
+     * @param nxf 3x3 row-major transform for normals (required when xf is given)
+     */
+    public void skin(float[] pose, float[] skinMat, float[] outPos, float[] outNrm, float[] xf, float[] nxf) {
         for (int bI = 0; bI < boneCount; bI++) {
             int p = bI * 7;
             float x = pose[p], y = pose[p + 1], z = pose[p + 2], w = pose[p + 3];
@@ -189,7 +204,13 @@ public final class OmzModel {
             }
             skinMat[m + 3] += tx; skinMat[m + 7] += ty; skinMat[m + 11] += tz;
         }
-        for (int v = 0; v < vertexCount; v++) {
+        // Each task writes only its own vertex range; skinMat is read-only from here on.
+        IntStream.range(0, (vertexCount + CHUNK - 1) / CHUNK).parallel().forEach(c ->
+                skinRange(c * CHUNK, Math.min(vertexCount, (c + 1) * CHUNK), skinMat, outPos, outNrm, xf, nxf));
+    }
+
+    private void skinRange(int from, int to, float[] skinMat, float[] outPos, float[] outNrm, float[] xf, float[] nxf) {
+        for (int v = from; v < to; v++) {
             float px = pos[v * 3], py = pos[v * 3 + 1], pz = pos[v * 3 + 2];
             float nx = nrm[v * 3], ny = nrm[v * 3 + 1], nz = nrm[v * 3 + 2];
             float ox = 0, oy = 0, oz = 0, onx = 0, ony = 0, onz = 0;
@@ -206,6 +227,16 @@ public final class OmzModel {
             }
             float len = (float) Math.sqrt(onx * onx + ony * ony + onz * onz);
             if (len > 1e-6f) { onx /= len; ony /= len; onz /= len; }
+            if (xf != null) {
+                float x = ox, y = oy, z = oz;
+                ox = xf[0] * x + xf[1] * y + xf[2] * z + xf[3];
+                oy = xf[4] * x + xf[5] * y + xf[6] * z + xf[7];
+                oz = xf[8] * x + xf[9] * y + xf[10] * z + xf[11];
+                x = onx; y = ony; z = onz;
+                onx = nxf[0] * x + nxf[1] * y + nxf[2] * z;
+                ony = nxf[3] * x + nxf[4] * y + nxf[5] * z;
+                onz = nxf[6] * x + nxf[7] * y + nxf[8] * z;
+            }
             outPos[v * 3] = ox; outPos[v * 3 + 1] = oy; outPos[v * 3 + 2] = oz;
             outNrm[v * 3] = onx; outNrm[v * 3 + 1] = ony; outNrm[v * 3 + 2] = onz;
         }
