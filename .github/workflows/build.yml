@@ -1,64 +1,38 @@
 name: Build
 
-# This file must live at <repo root>/.github/workflows/build.yml
 on:
   push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
-  workflow_dispatch: {}
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      # Works whether the mod project is at the repo root or inside a sub-folder
-      # (e.g. you pushed the whole "omz_forge_1_20_1" folder).
-      - name: Find project folder
-        id: proj
-        run: |
-          f=$(find . -maxdepth 3 -name build.gradle -not -path './.git/*' | head -n 1)
-          if [ -z "$f" ]; then
-            echo "::error::build.gradle not found in the repository. Files found:"
-            find . -maxdepth 3 -not -path './.git/*' | head -60
-            exit 1
-          fi
-          dir=$(dirname "$f")
-          echo "dir=$dir" >> "$GITHUB_OUTPUT"
-          echo "Project folder: $dir"
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17' # use '21' para Minecraft 1.20.5 ou mais novo
 
-      # Gradle 8.1.1 is the version ForgeGradle 6 / Forge 1.20.1 MDK is built for.
-      # (If your repo already has gradlew, you can replace this step and the build step with ./gradlew build)
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: 8.1.1
-
-      - name: Build mod
-        working-directory: ${{ steps.proj.outputs.dir }}
-        run: gradle build --no-daemon
-
-      - name: Show build output
-        if: always()
-        working-directory: ${{ steps.proj.outputs.dir }}
+      - name: Compilar
+        shell: bash
         run: |
-          echo "cwd: $(pwd)"
-          ls -la build/libs 2>/dev/null || echo "build/libs does not exist"
-          echo "jars found:"
-          find . -name '*.jar' -not -path './.gradle/*' -not -path './build/tmp/*' | head -20
+          WRAPPER=$(find . -type f -name gradlew | head -n 1)
+          if [ -z "$WRAPPER" ]; then
+            echo "::error::Nenhum gradlew no repositorio. Envie os arquivos do projeto extraidos, nao o .zip."
+            find . -maxdepth 3 -not -path './.git*'
+            exit 1
+          fi
+          cd "$(dirname "$WRAPPER")"
+          echo "Projeto encontrado em: $(pwd)"
+          chmod +x gradlew
+          ./gradlew build --stacktrace
+          echo "Arquivos .jar gerados:"
+          find . -path '*/build/libs/*.jar'
 
-      - name: Upload mod jar
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: omz-mod
-          path: ${{ steps.proj.outputs.dir }}/build/libs/*.jar
+          name: mod-jar
+          path: '**/build/libs/*.jar'
           if-no-files-found: error
